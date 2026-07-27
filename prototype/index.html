@@ -1,0 +1,728 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ÑEQUE — Prototipo navegable</title>
+<style>
+  :root{
+    --arena:#F7F3EE; --roca:#1C2833; --cobre:#E8622C; --pacifico:#0E4C6D;
+    --valle:#3FA66A; --copihue:#C8385A;
+    --bg:var(--arena); --surface:#FFFFFF; --surface2:#EFE9E1;
+    --ink:#1C2833; --muted:#5C6B77; --line:#E3DBD0;
+    --deep:var(--pacifico); --deep-ink:#F2EFE9;
+    --ring-track:#E7DFD4; --shadow:0 10px 30px rgba(28,40,51,.10);
+    --fs:1; --radius:16px;
+    --sans:"Avenir Next","Segoe UI Variable","Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",sans-serif;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#121A22; --surface:#1C2833; --surface2:#243441;
+      --ink:#F2EFE9; --muted:#9BAAB6; --line:#2E3F4D;
+      --cobre:#F0703A; --valle:#57B97F; --copihue:#D9587A;
+      --deep:#173F58; --ring-track:#2E3F4D; --shadow:0 10px 30px rgba(0,0,0,.35);
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#121A22; --surface:#1C2833; --surface2:#243441;
+    --ink:#F2EFE9; --muted:#9BAAB6; --line:#2E3F4D;
+    --cobre:#F0703A; --valle:#57B97F; --copihue:#D9587A;
+    --deep:#173F58; --ring-track:#2E3F4D; --shadow:0 10px 30px rgba(0,0,0,.35);
+  }
+  :root[data-theme="light"]{
+    --bg:#F7F3EE; --surface:#FFFFFF; --surface2:#EFE9E1;
+    --ink:#1C2833; --muted:#5C6B77; --line:#E3DBD0;
+    --cobre:#E8622C; --valle:#3FA66A; --copihue:#C8385A;
+    --deep:#0E4C6D; --ring-track:#E7DFD4; --shadow:0 10px 30px rgba(28,40,51,.10);
+  }
+  :root[data-confort="on"]{ --fs:1.22; --radius:18px; }
+
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--ink); font-family:var(--sans);
+    font-size:calc(16px * var(--fs)); line-height:1.5;
+    min-height:100vh;
+  }
+  button{font:inherit; color:inherit; cursor:pointer; border:0; background:none}
+  button:focus-visible, a:focus-visible{outline:3px solid var(--cobre); outline-offset:2px; border-radius:8px}
+
+  /* ===== Desktop shell: cordillera-a-mar backdrop + phone frame ===== */
+  .shell{
+    min-height:100vh; display:grid; place-items:center; padding:2.5rem 1rem;
+    background:
+      linear-gradient(180deg, color-mix(in srgb, var(--deep) 12%, var(--bg)) 0%, var(--bg) 45%, color-mix(in srgb, var(--cobre) 7%, var(--bg)) 100%);
+  }
+  .stage{display:flex; gap:3rem; align-items:center; justify-content:center; flex-wrap:wrap; max-width:1080px}
+  .aside{max-width:300px; display:flex; flex-direction:column; gap:1.1rem}
+  .aside h1{font-size:1.9rem; margin:0; letter-spacing:-.02em; line-height:1.15; text-wrap:balance}
+  .aside h1 em{font-style:normal; color:var(--cobre)}
+  .aside p{margin:0; color:var(--muted); font-size:.95rem}
+  .swatches{display:flex; gap:.5rem}
+  .swatches span{width:34px; height:34px; border-radius:10px; border:1px solid var(--line)}
+  .aside .note{font-size:.8rem; color:var(--muted); border-top:1px solid var(--line); padding-top:.9rem}
+  .aside .kf{display:grid; gap:.45rem; font-size:.9rem}
+  .aside .kf b{color:var(--ink)}
+
+  .phone{
+    width:min(400px, 100%); background:var(--surface);
+    border-radius:44px; box-shadow:var(--shadow), 0 0 0 10px var(--roca), 0 0 0 12px rgba(28,40,51,.25);
+    overflow:hidden; position:relative;
+  }
+  .phone-inner{height:min(820px, 86vh); min-height:640px; display:flex; flex-direction:column; position:relative}
+  @media (max-width:760px){
+    .shell{padding:0; display:block}
+    .aside{display:none}
+    .phone{width:100%; border-radius:0; box-shadow:none}
+    .phone-inner{height:100vh; height:100dvh}
+  }
+
+  /* ===== App chrome ===== */
+  .statusbar{display:flex; justify-content:space-between; align-items:center; padding:.7rem 1.25rem .3rem; font-size:.75rem; color:var(--muted); font-variant-numeric:tabular-nums}
+  .appbar{display:flex; align-items:center; justify-content:space-between; padding:.4rem 1.25rem .6rem}
+  .brand{font-weight:800; font-size:1.25rem; letter-spacing:-.02em}
+  .brand .tilde{color:var(--cobre)}
+  .appbar .tools{display:flex; gap:.4rem}
+  .icon-btn{
+    width:44px; height:44px; border-radius:14px; display:grid; place-items:center;
+    background:var(--surface2); font-size:1.05rem;
+  }
+  .icon-btn[aria-pressed="true"]{background:var(--deep); color:var(--deep-ink)}
+
+  main{flex:1; overflow-y:auto; padding:0 1.1rem 6.5rem; scrollbar-width:thin}
+  .screen{display:none; animation:fade .25s ease}
+  .screen.active{display:block}
+  @keyframes fade{from{opacity:0; transform:translateY(6px)} to{opacity:1; transform:none}}
+  @media (prefers-reduced-motion: reduce){
+    .screen{animation:none}
+    *{transition:none !important}
+  }
+
+  h2{font-size:1.5rem; letter-spacing:-.02em; margin:.9rem 0 .25rem; line-height:1.2; text-wrap:balance}
+  h3{font-size:1.02rem; margin:1.4rem 0 .6rem}
+  .sub{color:var(--muted); margin:0 0 1rem; font-size:.92rem}
+  .eyebrow{font-size:.72rem; text-transform:uppercase; letter-spacing:.12em; color:var(--muted); font-weight:700}
+
+  .card{background:var(--surface2); border-radius:var(--radius); padding:1rem 1.1rem; border:1px solid var(--line)}
+  .card + .card{margin-top:.75rem}
+  .card.on-surface{background:var(--surface)}
+
+  /* Hoy: recomendación única */
+  .hero-card{
+    background:linear-gradient(135deg, var(--deep), color-mix(in srgb, var(--deep) 70%, #000 8%));
+    color:var(--deep-ink); border-radius:calc(var(--radius) + 6px);
+    padding:1.15rem 1.2rem 1.2rem; border:0; box-shadow:var(--shadow);
+  }
+  .hero-card .eyebrow{color:color-mix(in srgb, var(--deep-ink) 70%, transparent)}
+  .hero-card h2{margin:.35rem 0 .2rem; color:inherit}
+  .hero-card p{margin:0 0 .9rem; font-size:.9rem; color:color-mix(in srgb, var(--deep-ink) 82%, transparent)}
+  .meta-chips{display:flex; flex-wrap:wrap; gap:.4rem; margin-bottom:1rem}
+  .chip{
+    font-size:.76rem; font-weight:600; padding:.28rem .6rem; border-radius:999px;
+    background:rgba(255,255,255,.14); color:inherit;
+  }
+  .screen .chip.outline{background:var(--surface); border:1px solid var(--line); color:var(--ink)}
+  .cta{
+    display:flex; align-items:center; justify-content:center; gap:.5rem; width:100%;
+    min-height:56px; border-radius:16px; background:var(--cobre); color:#fff;
+    font-weight:700; font-size:1.05rem; box-shadow:0 6px 18px color-mix(in srgb, var(--cobre) 40%, transparent);
+  }
+  .cta:active{transform:translateY(1px)}
+  .cta.secondary{background:var(--surface); color:var(--ink); border:1px solid var(--line); box-shadow:none}
+
+  .row{display:flex; gap:.75rem; align-items:center}
+  .row.wrap{flex-wrap:wrap}
+  .spread{justify-content:space-between}
+
+  /* Anillo de constancia */
+  .ring-card{display:flex; gap:1rem; align-items:center}
+  .ring{position:relative; width:104px; height:104px; flex:none}
+  .ring svg{transform:rotate(-90deg)}
+  .ring .track{stroke:var(--ring-track)}
+  .ring .prog{stroke:var(--valle); stroke-linecap:round; transition:stroke-dashoffset .6s ease}
+  .ring .center{position:absolute; inset:0; display:grid; place-items:center; text-align:center; font-variant-numeric:tabular-nums}
+  .ring .center b{font-size:1.35rem; display:block; line-height:1}
+  .ring .center small{color:var(--muted); font-size:.68rem}
+  .ring-copy{display:grid; gap:.3rem}
+  .ring-copy b{font-size:.98rem}
+  .ring-copy span{color:var(--muted); font-size:.85rem}
+  .comodin{display:inline-flex; gap:.3rem; align-items:center; font-size:.78rem; color:var(--muted)}
+  .comodin i{width:10px; height:10px; border-radius:50%; background:var(--valle); display:inline-block; font-style:normal}
+  .comodin i.usado{background:var(--ring-track)}
+
+  .quick{display:grid; grid-template-columns:repeat(3,1fr); gap:.6rem}
+  .quick button{
+    background:var(--surface2); border:1px solid var(--line); border-radius:14px;
+    padding:.7rem .5rem; display:grid; gap:.25rem; place-items:center; font-size:.78rem; font-weight:600;
+    min-height:64px;
+  }
+  .quick button span{font-size:1.25rem}
+
+  /* Check-in de ánimo */
+  .mood{display:flex; justify-content:space-between; gap:.4rem; margin-top:.6rem}
+  .mood button{
+    flex:1; min-height:56px; border-radius:14px; background:var(--surface); border:1px solid var(--line);
+    display:grid; place-items:center; gap:.1rem; font-size:1.3rem; padding:.35rem 0;
+  }
+  .mood button small{font-size:.6rem; color:var(--muted); font-weight:600}
+  .mood button[aria-pressed="true"]{border-color:var(--valle); background:color-mix(in srgb, var(--valle) 14%, var(--surface)); }
+  .mood-msg{font-size:.85rem; color:var(--valle); font-weight:600; margin-top:.5rem; min-height:1.2em}
+
+  /* Explorar */
+  .filters{display:flex; gap:.45rem; flex-wrap:wrap; margin:.4rem 0 1rem}
+  .filters button{
+    border:1px solid var(--line); background:var(--surface); border-radius:999px;
+    padding:.42rem .8rem; font-size:.82rem; font-weight:600; min-height:40px;
+  }
+  .filters button[aria-pressed="true"]{background:var(--roca); color:var(--arena); border-color:var(--roca)}
+  :root[data-theme="dark"] .filters button[aria-pressed="true"], .dark-ctx .filters button[aria-pressed="true"]{background:var(--arena); color:var(--roca)}
+  .workout{display:flex; gap:.9rem; align-items:stretch}
+  .thumb{
+    flex:none; width:84px; border-radius:12px; display:grid; place-items:center; font-size:1.7rem;
+    background:linear-gradient(160deg, color-mix(in srgb, var(--deep) 82%, transparent), color-mix(in srgb, var(--valle) 55%, var(--deep)));
+    color:#fff;
+  }
+  .thumb.c2{background:linear-gradient(160deg, color-mix(in srgb, var(--cobre) 80%, transparent), color-mix(in srgb, var(--copihue) 60%, var(--cobre)))}
+  .thumb.c3{background:linear-gradient(160deg, var(--valle), color-mix(in srgb, var(--deep) 70%, var(--valle)))}
+  .workout .body{display:grid; gap:.3rem; align-content:center}
+  .workout .dur{font-weight:800; font-size:1.05rem; font-variant-numeric:tabular-nums}
+  .workout .dur small{font-weight:600; color:var(--muted)}
+  .workout .name{font-weight:600; font-size:.92rem}
+  .tag-row{display:flex; gap:.35rem; flex-wrap:wrap}
+  .tag{font-size:.68rem; font-weight:700; padding:.18rem .5rem; border-radius:999px; background:var(--surface); border:1px solid var(--line); color:var(--muted)}
+  .tag.data{color:var(--deep)}
+  :root[data-theme="dark"] .tag.data{color:#8FC3DD}
+
+  /* Sesión */
+  .player{
+    border-radius:calc(var(--radius) + 6px); overflow:hidden; border:1px solid var(--line);
+    background:var(--surface2);
+  }
+  .video{
+    aspect-ratio:16/10; display:grid; place-items:center; position:relative; color:#fff;
+    background:
+      radial-gradient(120% 90% at 20% 10%, color-mix(in srgb, var(--valle) 45%, transparent), transparent 60%),
+      linear-gradient(150deg, var(--deep) 0%, #0A3A54 60%, #082C40 100%);
+  }
+  .video .figure{font-size:3.4rem}
+  .pip{
+    position:absolute; right:.7rem; bottom:.7rem; width:34%; aspect-ratio:16/11; border-radius:10px;
+    background:rgba(255,255,255,.12); backdrop-filter:blur(4px); border:1px solid rgba(255,255,255,.25);
+    display:grid; place-items:center; font-size:.62rem; text-align:center; gap:.1rem; padding:.3rem; line-height:1.25;
+  }
+  .pip b{font-size:1.1rem}
+  .blocks{display:flex; gap:4px; padding:.8rem .9rem .3rem}
+  .blocks i{height:6px; flex:1; border-radius:3px; background:var(--ring-track); font-style:normal}
+  .blocks i.done{background:var(--valle)}
+  .blocks i.now{background:var(--cobre)}
+  .session-info{padding:.4rem .9rem .9rem; display:flex; justify-content:space-between; align-items:center; gap:.6rem}
+  .session-info .t{font-weight:700}
+  .clock{font-variant-numeric:tabular-nums; font-weight:800; font-size:1.6rem}
+  .controls{display:flex; gap:.6rem; padding:0 .9rem 1rem}
+  .controls .big{
+    flex:1; min-height:64px; border-radius:16px; background:var(--cobre); color:#fff; font-weight:800; font-size:1.05rem;
+  }
+  .controls .alt{flex:1; min-height:64px; border-radius:16px; background:var(--surface); border:1px solid var(--line); font-weight:700}
+  .borg{margin-top:1rem}
+  .borg .scale{display:flex; gap:.4rem; margin-top:.5rem}
+  .borg .scale button{flex:1; min-height:52px; border-radius:12px; background:var(--surface); border:1px solid var(--line); font-size:1.15rem}
+  .borg .scale button[aria-pressed="true"]{border-color:var(--cobre); background:color-mix(in srgb, var(--cobre) 12%, var(--surface))}
+  .safe-note{display:flex; gap:.55rem; align-items:flex-start; margin-top:1rem; padding:.8rem .9rem; border-radius:12px; background:color-mix(in srgb, var(--copihue) 10%, var(--surface)); border:1px solid color-mix(in srgb, var(--copihue) 35%, var(--line)); font-size:.82rem}
+  .safe-note b{color:var(--copihue)}
+
+  /* Comunidad */
+  .versus{display:grid; gap:.7rem}
+  .versus .team{display:grid; gap:.3rem}
+  .versus .team .row{font-size:.9rem; font-weight:700}
+  .bar{height:12px; border-radius:6px; background:var(--ring-track); overflow:hidden}
+  .bar i{display:block; height:100%; border-radius:6px; font-style:normal}
+  .bar .a{background:var(--cobre); width:64%}
+  .bar .b{background:var(--deep); width:52%}
+  :root[data-theme="dark"] .bar .b{background:#3E80A6}
+  .pts{font-variant-numeric:tabular-nums; color:var(--muted); font-weight:600; font-size:.8rem}
+  .evento{display:flex; gap:.8rem; align-items:center}
+  .evento .fecha{
+    flex:none; width:54px; border-radius:12px; background:var(--surface); border:1px solid var(--line);
+    text-align:center; padding:.4rem 0; font-variant-numeric:tabular-nums;
+  }
+  .evento .fecha b{display:block; font-size:1.15rem; line-height:1.1}
+  .evento .fecha small{font-size:.62rem; text-transform:uppercase; letter-spacing:.08em; color:var(--muted)}
+  .evento .body{display:grid; gap:.15rem}
+  .evento .body b{font-size:.92rem}
+  .evento .body span{font-size:.8rem; color:var(--muted)}
+  .social-proof{
+    display:flex; align-items:center; gap:.6rem; margin-top:1rem; padding:.75rem .9rem;
+    border-radius:12px; background:color-mix(in srgb, var(--valle) 10%, var(--surface)); border:1px solid color-mix(in srgb, var(--valle) 30%, var(--line));
+    font-size:.85rem;
+  }
+  .social-proof b{font-variant-numeric:tabular-nums}
+
+  /* Yo */
+  .stat-grid{display:grid; grid-template-columns:1fr 1fr; gap:.6rem}
+  .stat{background:var(--surface2); border:1px solid var(--line); border-radius:14px; padding:.8rem .9rem}
+  .stat b{font-size:1.45rem; font-variant-numeric:tabular-nums; display:block; line-height:1.15}
+  .stat span{font-size:.75rem; color:var(--muted)}
+  .spark{margin-top:.9rem}
+  .spark svg{width:100%; height:auto; display:block}
+  .spark .grid-l{stroke:var(--line); stroke-width:1}
+  .spark .area{fill:color-mix(in srgb, var(--valle) 18%, transparent)}
+  .spark .line{fill:none; stroke:var(--valle); stroke-width:2.5; stroke-linecap:round}
+  .spark .dot{fill:var(--cobre)}
+  .spark figcaption{font-size:.8rem; color:var(--muted); margin-top:.4rem}
+  figure{margin:0}
+  .receta{border-left:4px solid var(--deep); }
+  .receta .head{display:flex; justify-content:space-between; align-items:center; gap:.5rem}
+  .receta .estado{font-size:.7rem; font-weight:800; text-transform:uppercase; letter-spacing:.08em; color:var(--valle)}
+  .receta p{font-size:.85rem; color:var(--muted); margin:.4rem 0 0}
+  .toggles{display:grid; gap:.55rem}
+  .toggle{display:flex; justify-content:space-between; align-items:center; gap:.8rem; background:var(--surface2); border:1px solid var(--line); border-radius:14px; padding:.8rem .95rem}
+  .toggle .lbl{display:grid; gap:.1rem}
+  .toggle .lbl b{font-size:.92rem}
+  .toggle .lbl span{font-size:.78rem; color:var(--muted)}
+  .switch{
+    flex:none; width:56px; height:32px; border-radius:999px; background:var(--ring-track); position:relative; transition:background .2s;
+  }
+  .switch::after{
+    content:""; position:absolute; top:3px; left:3px; width:26px; height:26px; border-radius:50%;
+    background:var(--surface); box-shadow:0 1px 4px rgba(0,0,0,.25); transition:transform .2s;
+  }
+  .switch[aria-checked="true"]{background:var(--valle)}
+  .switch[aria-checked="true"]::after{transform:translateX(24px)}
+
+  /* Bottom nav */
+  nav.tabbar{
+    position:absolute; left:0; right:0; bottom:0; background:color-mix(in srgb, var(--surface) 92%, transparent);
+    backdrop-filter:blur(10px); border-top:1px solid var(--line);
+    display:grid; grid-template-columns:1fr 1fr auto 1fr 1fr; align-items:end; gap:.1rem;
+    padding:.45rem .6rem calc(.55rem + env(safe-area-inset-bottom));
+  }
+  .tab{
+    display:grid; place-items:center; gap:.12rem; font-size:.62rem; font-weight:700; color:var(--muted);
+    min-height:48px; border-radius:12px; padding:.25rem 0;
+  }
+  .tab span{font-size:1.25rem}
+  .tab[aria-current="page"]{color:var(--ink)}
+  .tab[aria-current="page"] span{transform:scale(1.08)}
+  .fab{
+    width:64px; height:64px; border-radius:50%; background:var(--cobre); color:#fff; font-size:1.5rem;
+    display:grid; place-items:center; margin:0 .35rem -0rem; box-shadow:0 8px 20px color-mix(in srgb, var(--cobre) 45%, transparent);
+    transform:translateY(-14px); font-weight:800;
+  }
+  .fab small{font-size:.5rem; letter-spacing:.06em; margin-top:-2px}
+</style>
+
+<div class="shell">
+  <div class="stage">
+    <aside class="aside">
+      <h1>ÑEQUE<em>.</em><br>La energía ya existe. El diseño quita lo que la bloquea.</h1>
+      <p>Prototipo navegable de la plataforma de actividad física diseñada para el 51,2% de Chile con actividad física baja (ENCAVI, estimación ponderada).</p>
+      <div class="swatches" aria-hidden="true">
+        <span style="background:#E8622C" title="Cobre Vivo"></span>
+        <span style="background:#0E4C6D" title="Pacífico"></span>
+        <span style="background:#3FA66A" title="Valle"></span>
+        <span style="background:#F7F3EE" title="Arena"></span>
+        <span style="background:#1C2833" title="Roca"></span>
+        <span style="background:#C8385A" title="Copihue"></span>
+      </div>
+      <div class="kf">
+        <div><b>Movidas de 10</b> — micro-rutinas para la pobreza de tiempo</div>
+        <div><b>Receta de Movimiento</b> — puente con el consultorio (APS)</div>
+        <div><b>Mi Barrio se Mueve</b> — desafíos por comuna, nunca entre cuerpos</div>
+        <div><b>Parte Piola</b> — onboarding por nivel real + Modo Confort</div>
+      </div>
+      <p class="note">Prueba las pestañas, el botón ▶, el check-in de ánimo y el Modo Confort (letra grande) con el botón Aa. Tipografías de producción: Inter y Lexend; este prototipo usa la pila del sistema.</p>
+    </aside>
+
+    <div class="phone">
+      <div class="phone-inner">
+        <div class="statusbar"><span id="clock-now">09:41</span><span>▪▪▪ ᯤ 🔋</span></div>
+        <header class="appbar">
+          <div class="brand">ÑEQUE<span class="tilde">.</span></div>
+          <div class="tools">
+            <button class="icon-btn" id="btn-confort" aria-pressed="false" title="Modo Confort: letra grande y navegación simple" aria-label="Activar Modo Confort">Aa</button>
+            <button class="icon-btn" id="btn-theme" aria-pressed="false" title="Cambiar tema claro/oscuro" aria-label="Cambiar tema">◐</button>
+          </div>
+        </header>
+
+        <main id="main">
+          <!-- ================= HOY ================= -->
+          <section class="screen active" id="screen-hoy" aria-label="Hoy">
+            <span class="eyebrow">Lunes 27 · Maipú · 12°C parcial</span>
+            <h2>Buenos días, Carolina</h2>
+            <p class="sub">Tu movida de hoy está lista y descargada. Sin equipo, sin ruido: los niños pueden seguir durmiendo.</p>
+
+            <article class="hero-card">
+              <span class="eyebrow">Tu movida de hoy</span>
+              <h2>Energía exprés en el living</h2>
+              <p>Movilidad + fuerza suave en 2×2 metros. Parte y termina con respiración.</p>
+              <div class="meta-chips">
+                <span class="chip">⏱ 10 min</span>
+                <span class="chip">🔇 Modo silencio</span>
+                <span class="chip">🧘 Sin equipo</span>
+                <span class="chip">↓ 18 MB · sin datos</span>
+              </div>
+              <button class="cta" data-goto="entrenar">▶ Empezar ahora</button>
+            </article>
+
+            <h3>Tu constancia</h3>
+            <div class="card ring-card">
+              <div class="ring">
+                <svg viewBox="0 0 104 104" width="104" height="104" role="img" aria-label="3 de 4 sesiones esta semana">
+                  <circle class="track" cx="52" cy="52" r="44" fill="none" stroke-width="10"/>
+                  <circle class="prog" id="ring-prog" cx="52" cy="52" r="44" fill="none" stroke-width="10"
+                          stroke-dasharray="276.5" stroke-dashoffset="69.1"/>
+                </svg>
+                <div class="center"><div><b>3<small style="font-size:.8rem">/4</small></b><small>sesiones</small></div></div>
+              </div>
+              <div class="ring-copy">
+                <b>Vas 3 de 4 esta semana</b>
+                <span>Te moviste 34 minutos que ya suman a tu meta. Una movida más y semana completa.</span>
+                <span class="comodin"><i></i><i class="usado"></i> 1 comodín disponible — sin culpa</span>
+              </div>
+            </div>
+
+            <h3>Cerca tuyo</h3>
+            <div class="card row spread">
+              <div>
+                <b style="font-size:.95rem">Plaza activa Los Héroes</b><br>
+                <span style="font-size:.82rem;color:var(--muted)">A 6 minutos caminando · máquinas al aire libre · ruta verificada por vecinos</span>
+              </div>
+              <button class="chip outline" data-goto="comunidad" style="min-height:44px">Ver mapa</button>
+            </div>
+
+            <h3>Accesos rápidos</h3>
+            <div class="quick">
+              <button data-goto="entrenar"><span>🔁</span>Última rutina</button>
+              <button data-goto="explorar"><span>🪑</span>Modo silla</button>
+              <button data-goto="explorar"><span>⏱</span>Solo 10 min</button>
+            </div>
+
+            <h3>¿Cómo amaneciste?</h3>
+            <div class="card on-surface">
+              <div class="mood" role="group" aria-label="Check-in de ánimo">
+                <button aria-pressed="false">😞<small>bajoneado</small></button>
+                <button aria-pressed="false">😕<small>más o menos</small></button>
+                <button aria-pressed="false">🙂<small>bien</small></button>
+                <button aria-pressed="false">😄<small>con energía</small></button>
+                <button aria-pressed="false">🔥<small>puro ñeque</small></button>
+              </div>
+              <p class="mood-msg" id="mood-msg" role="status"></p>
+            </div>
+          </section>
+
+          <!-- ================= EXPLORAR ================= -->
+          <section class="screen" id="screen-explorar" aria-label="Explorar">
+            <h2>Explorar</h2>
+            <p class="sub">Filtra por lo que decide de verdad: tu tiempo, tu espacio y tu cuerpo.</p>
+
+            <div class="filters" role="group" aria-label="Filtros">
+              <button aria-pressed="true">⏱ 10 min</button>
+              <button aria-pressed="false">🪑 En silla</button>
+              <button aria-pressed="false">🔇 Sin saltos</button>
+              <button aria-pressed="false">🩺 Hipertensión</button>
+              <button aria-pressed="false">🌧 Indoor</button>
+              <button aria-pressed="false">⛰ Al aire libre</button>
+            </div>
+
+            <div class="card workout">
+              <div class="thumb" aria-hidden="true">🧍</div>
+              <div class="body">
+                <span class="dur">10 <small>min</small></span>
+                <span class="name">Despierta el cuerpo — para partir</span>
+                <div class="tag-row"><span class="tag">Sin equipo</span><span class="tag">Modo silencio</span><span class="tag data">↓ 18 MB</span></div>
+              </div>
+            </div>
+            <div class="card workout">
+              <div class="thumb c2" aria-hidden="true">🪑</div>
+              <div class="body">
+                <span class="dur">15 <small>min</small></span>
+                <span class="name">Fuerza en silla — articulaciones felices</span>
+                <div class="tag-row"><span class="tag">En silla</span><span class="tag">Bajo impacto</span><span class="tag data">↓ 24 MB</span></div>
+              </div>
+            </div>
+            <div class="card workout">
+              <div class="thumb c3" aria-hidden="true">🚶</div>
+              <div class="body">
+                <span class="dur">20 <small>min</small></span>
+                <span class="name">Caminata guiada — Cerros de Santiago</span>
+                <div class="tag-row"><span class="tag">Al aire libre</span><span class="tag">Audio sin pantalla</span><span class="tag data">↓ 12 MB</span></div>
+              </div>
+            </div>
+            <div class="card workout">
+              <div class="thumb" aria-hidden="true">🤸</div>
+              <div class="body">
+                <span class="dur">5 <small>min</small></span>
+                <span class="name">Pausa de colación — ropa de calle</span>
+                <div class="tag-row"><span class="tag">Sin transpirar</span><span class="tag">De pie</span><span class="tag data">↓ 9 MB</span></div>
+              </div>
+            </div>
+
+            <h3>Colecciones locales</h3>
+            <div class="card row spread">
+              <div><b style="font-size:.92rem">🌧 Invierno sureño</b><br><span style="font-size:.8rem;color:var(--muted)">12 rutinas indoor para días de lluvia</span></div>
+              <span class="tag">Nueva</span>
+            </div>
+            <div class="card row spread">
+              <div><b style="font-size:.92rem">🌅 Amanecer nortino</b><br><span style="font-size:.8rem;color:var(--muted)">Sesiones tempranas para el calor de Antofagasta</span></div>
+              <span class="tag">8 rutinas</span>
+            </div>
+          </section>
+
+          <!-- ================= ENTRENAR ================= -->
+          <section class="screen" id="screen-entrenar" aria-label="Sesión de entrenamiento">
+            <h2>Energía exprés en el living</h2>
+            <p class="sub">Bloque 3 de 5 · Sentadilla al sillón · La voz te guía: no necesitas mirar la pantalla.</p>
+
+            <div class="player">
+              <div class="video">
+                <div class="figure" aria-hidden="true">🏃‍♀️</div>
+                <div class="pip"><b>🪑</b>¿Te cuesta? Haz esta versión</div>
+              </div>
+              <div class="blocks" aria-label="Progreso: bloque 3 de 5">
+                <i class="done"></i><i class="done"></i><i class="now"></i><i></i><i></i>
+              </div>
+              <div class="session-info">
+                <span class="t">Sentadilla al sillón</span>
+                <span class="clock" id="session-clock" aria-live="off">06:42</span>
+              </div>
+              <div class="controls">
+                <button class="alt" id="btn-pause">⏸ Pausar</button>
+                <button class="big" id="btn-play">▶ Reanudar</button>
+              </div>
+            </div>
+
+            <div class="borg card on-surface">
+              <b style="font-size:.95rem">¿Cómo se siente el esfuerzo?</b>
+              <div class="scale" role="group" aria-label="Escala de esfuerzo percibido">
+                <button aria-pressed="false" aria-label="Muy suave">😌</button>
+                <button aria-pressed="false" aria-label="Suave">🙂</button>
+                <button aria-pressed="true" aria-label="Justo">😊</button>
+                <button aria-pressed="false" aria-label="Exigente">😅</button>
+                <button aria-pressed="false" aria-label="Demasiado">🥵</button>
+              </div>
+            </div>
+
+            <div class="safe-note">
+              <span aria-hidden="true">🌺</span>
+              <div><b>Tu seguridad primero.</b> Si sientes dolor en el pecho, mareo o falta de aire inusual, detente y toca aquí. Pausar nunca resta puntos.</div>
+            </div>
+          </section>
+
+          <!-- ================= COMUNIDAD ================= -->
+          <section class="screen" id="screen-comunidad" aria-label="Comunidad">
+            <h2>Mi Barrio se Mueve</h2>
+            <p class="sub">Tu movimiento suma al puntaje de toda tu comuna. Aquí compiten los territorios, nunca los cuerpos.</p>
+
+            <div class="card">
+              <span class="eyebrow">Desafío de la semana</span>
+              <h3 style="margin:.3rem 0 .8rem">Semana de la caminata</h3>
+              <div class="versus">
+                <div class="team">
+                  <div class="row spread"><span>🏘 Maipú <small style="color:var(--muted)">(tu comuna)</small></span><span class="pts">642.180 min</span></div>
+                  <div class="bar"><i class="a"></i></div>
+                </div>
+                <div class="team">
+                  <div class="row spread"><span>🏙 Puente Alto</span><span class="pts">521.940 min</span></div>
+                  <div class="bar"><i class="b"></i></div>
+                </div>
+              </div>
+              <div class="social-proof"><span aria-hidden="true">👟</span><span><b>1.240</b> personas de Maipú se movieron hoy. Tus 10 minutos también cuentan.</span></div>
+            </div>
+
+            <h3>Logro colectivo</h3>
+            <div class="card row spread">
+              <div>
+                <b style="font-size:.92rem">🏆 Clase gratuita en la plaza</b><br>
+                <span style="font-size:.82rem;color:var(--muted)">Si Maipú completa 800.000 min, se desbloquea para toda la comuna. Van 642.180.</span>
+              </div>
+            </div>
+
+            <h3>Eventos gratuitos cerca</h3>
+            <div class="card evento">
+              <div class="fecha"><b>30</b><small>Jul</small></div>
+              <div class="body"><b>Baile entretenido · Plaza de Maipú</b><span>19:00 · Taller municipal · Todos los niveles</span></div>
+            </div>
+            <div class="card evento">
+              <div class="fecha"><b>02</b><small>Ago</small></div>
+              <div class="body"><b>Caminata guiada · Cerro Primo de Rivera</b><span>10:00 · Club de adulto mayor · Ritmo pausado</span></div>
+            </div>
+
+            <h3>Tu grupo</h3>
+            <div class="card row spread">
+              <div>
+                <b style="font-size:.92rem">💪 Las vecinas del block C</b><br>
+                <span style="font-size:.82rem;color:var(--muted)">Vale y Moni ya hicieron su movida hoy. Constancia compartida, nunca peso ni fotos.</span>
+              </div>
+              <button class="chip outline" style="min-height:44px">Saludar</button>
+            </div>
+          </section>
+
+          <!-- ================= YO ================= -->
+          <section class="screen" id="screen-yo" aria-label="Mi perfil">
+            <h2>Tu progreso</h2>
+            <p class="sub">Medimos constancia y bienestar — no peso, no castigo.</p>
+
+            <div class="stat-grid">
+              <div class="stat"><b>7</b><span>semanas seguidas apareciendo</span></div>
+              <div class="stat"><b>124</b><span>min de movimiento esta semana</span></div>
+              <div class="stat"><b>⬆ 21%</b><span>tu ánimo post-sesión este mes</span></div>
+              <div class="stat"><b>💤 +38 min</b><span>de sueño promedio desde que partiste</span></div>
+            </div>
+
+            <figure class="card spark on-surface">
+              <svg viewBox="0 0 320 110" role="img" aria-label="Tendencia de constancia: de 1 a 4 sesiones semanales en 8 semanas, tu mejor racha del año">
+                <line class="grid-l" x1="0" y1="88" x2="320" y2="88"/>
+                <line class="grid-l" x1="0" y1="52" x2="320" y2="52"/>
+                <line class="grid-l" x1="0" y1="16" x2="320" y2="16"/>
+                <path class="area" d="M10,86 L54,80 L98,84 L142,62 L186,66 L230,44 L274,38 L310,24 L310,102 L10,102 Z"/>
+                <path class="line" d="M10,86 L54,80 L98,84 L142,62 L186,66 L230,44 L274,38 L310,24"/>
+                <circle class="dot" cx="310" cy="24" r="5"/>
+              </svg>
+              <figcaption>Te moviste 4 de 7 días: tu mejor semana del año. Hace 8 semanas partiste con 1.</figcaption>
+            </figure>
+
+            <h3>Mi salud</h3>
+            <div class="card receta">
+              <div class="head">
+                <b style="font-size:.95rem">🩺 Receta de Movimiento</b>
+                <span class="estado">Activa · Semana 5/8</span>
+              </div>
+              <p>Programa "Hipertensión — nivel inicial" indicado por tu kinesióloga del CESFAM Maipú Centro. Tu adherencia se comparte con ella solo porque tú lo autorizaste.</p>
+            </div>
+
+            <h3>Accesibilidad y preferencias</h3>
+            <div class="toggles">
+              <div class="toggle">
+                <div class="lbl"><b>Modo Confort</b><span>Letra grande, navegación simple, voz pausada</span></div>
+                <button class="switch" id="sw-confort" role="switch" aria-checked="false" aria-label="Modo Confort"></button>
+              </div>
+              <div class="toggle">
+                <div class="lbl"><b>Instrucciones por voz</b><span>Entrena sin mirar la pantalla</span></div>
+                <button class="switch" role="switch" aria-checked="true" aria-label="Instrucciones por voz"></button>
+              </div>
+              <div class="toggle">
+                <div class="lbl"><b>Solo descargas por Wi-Fi</b><span>Cuida tus datos móviles</span></div>
+                <button class="switch" role="switch" aria-checked="true" aria-label="Solo descargas por Wi-Fi"></button>
+              </div>
+              <div class="toggle">
+                <div class="lbl"><b>Compartir con mi consultorio</b><span>Tú controlas qué ve tu equipo de salud</span></div>
+                <button class="switch" role="switch" aria-checked="true" aria-label="Compartir con mi consultorio"></button>
+              </div>
+            </div>
+          </section>
+        </main>
+
+        <nav class="tabbar" aria-label="Navegación principal">
+          <button class="tab" data-goto="hoy" aria-current="page"><span aria-hidden="true">🏠</span>Hoy</button>
+          <button class="tab" data-goto="explorar"><span aria-hidden="true">🧭</span>Explorar</button>
+          <button class="fab" data-goto="entrenar" aria-label="Entrenar ahora">▶<small>10 MIN</small></button>
+          <button class="tab" data-goto="comunidad"><span aria-hidden="true">🤝</span>Comunidad</button>
+          <button class="tab" data-goto="yo"><span aria-hidden="true">👤</span>Yo</button>
+        </nav>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const root = document.documentElement;
+  const main = document.getElementById('main');
+
+  /* Navegación por pestañas */
+  function goto(name){
+    document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === 'screen-' + name));
+    document.querySelectorAll('.tab').forEach(t => {
+      if (t.dataset.goto === name) t.setAttribute('aria-current','page');
+      else t.removeAttribute('aria-current');
+    });
+    main.scrollTop = 0;
+    if (name === 'entrenar') startClock();
+  }
+  document.querySelectorAll('[data-goto]').forEach(b => b.addEventListener('click', () => goto(b.dataset.goto)));
+
+  /* Modo Confort (Aa + switch del perfil, sincronizados) */
+  const btnConfort = document.getElementById('btn-confort');
+  const swConfort = document.getElementById('sw-confort');
+  function setConfort(on){
+    root.dataset.confort = on ? 'on' : 'off';
+    btnConfort.setAttribute('aria-pressed', String(on));
+    swConfort.setAttribute('aria-checked', String(on));
+  }
+  btnConfort.addEventListener('click', () => setConfort(root.dataset.confort !== 'on'));
+  swConfort.addEventListener('click', () => setConfort(swConfort.getAttribute('aria-checked') !== 'true'));
+
+  /* Tema claro/oscuro */
+  const btnTheme = document.getElementById('btn-theme');
+  btnTheme.addEventListener('click', () => {
+    const dark = root.dataset.theme === 'dark' ||
+      (!root.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches);
+    root.dataset.theme = dark ? 'light' : 'dark';
+    btnTheme.setAttribute('aria-pressed', String(!dark));
+  });
+
+  /* Switches genéricos */
+  document.querySelectorAll('.switch:not(#sw-confort)').forEach(sw =>
+    sw.addEventListener('click', () =>
+      sw.setAttribute('aria-checked', String(sw.getAttribute('aria-checked') !== 'true'))));
+
+  /* Check-in de ánimo */
+  const moodMsgs = [
+    'Gracias por contarlo. Hoy la meta es suave: 5 minutos ya son victoria.',
+    'Un día a la vez. Tu movida de hoy es cortita a propósito.',
+    'Bien ahí. La constancia se construye en días normales como este.',
+    '¡Esa energía! Tu movida de hoy te viene perfecta.',
+    '¡Puro ñeque! 🔥 A moverse se ha dicho.'
+  ];
+  const moodBtns = document.querySelectorAll('.mood button');
+  moodBtns.forEach((b, i) => b.addEventListener('click', () => {
+    moodBtns.forEach(x => x.setAttribute('aria-pressed','false'));
+    b.setAttribute('aria-pressed','true');
+    document.getElementById('mood-msg').textContent = moodMsgs[i];
+  }));
+
+  /* Escala de esfuerzo */
+  const borg = document.querySelectorAll('.borg .scale button');
+  borg.forEach(b => b.addEventListener('click', () => {
+    borg.forEach(x => x.setAttribute('aria-pressed','false'));
+    b.setAttribute('aria-pressed','true');
+  }));
+
+  /* Filtros de explorar */
+  document.querySelectorAll('.filters button').forEach(b =>
+    b.addEventListener('click', () =>
+      b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'))));
+
+  /* Cronómetro de sesión */
+  let remain = 6*60 + 42, timer = null, running = false;
+  const clock = document.getElementById('session-clock');
+  const btnPlay = document.getElementById('btn-play');
+  const btnPause = document.getElementById('btn-pause');
+  function paint(){
+    const m = String(Math.floor(remain/60)).padStart(2,'0');
+    const s = String(remain%60).padStart(2,'0');
+    clock.textContent = m + ':' + s;
+  }
+  function startClock(){
+    if (running) return;
+    running = true;
+    btnPlay.textContent = '▶ En curso';
+    timer = setInterval(() => {
+      if (remain > 0){ remain--; paint(); }
+      else { clearInterval(timer); running = false; btnPlay.textContent = '✔ ¡Sesión lista!'; }
+    }, 1000);
+  }
+  function pauseClock(){
+    clearInterval(timer); running = false;
+    btnPlay.textContent = '▶ Reanudar';
+  }
+  btnPlay.addEventListener('click', startClock);
+  btnPause.addEventListener('click', pauseClock);
+  paint();
+
+  /* Hora de la barra de estado */
+  const now = document.getElementById('clock-now');
+  function tick(){
+    const d = new Date();
+    now.textContent = String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+  }
+  tick(); setInterval(tick, 30000);
+})();
+</script>
